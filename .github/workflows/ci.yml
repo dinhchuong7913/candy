@@ -1,0 +1,14 @@
+# Mỗi lần push / pull request: chạy test lõi gõ và build thử app, để tính năng mới không làm hỏng bản build.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test lõi gõ + build Candy.app
+        run: ./build.sh

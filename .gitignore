@@ -1,0 +1,7 @@
+.build/
+build/
+.DS_Store
+icon-preview.png
+.signing-id
+dist/
+*.dmg

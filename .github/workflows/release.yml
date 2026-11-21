@@ -1,0 +1,72 @@
+# Đẩy tag dạng v1.2.3 → build, đóng gói DMG, tạo GitHub Release kèm file DMG và hướng dẫn cài.
+#
+# Không cần secrets nào: mặc định DMG ký ad-hoc, người dùng cài bằng Tools/install.sh.
+#
+# Secrets tuỳ chọn (Settings → Secrets and variables → Actions):
+#   MACOS_CERT_P12 + MACOS_CERT_PASSWORD
+#       chứng chỉ ký (.p12, mã hoá base64). Dùng chứng chỉ tự cấp "Candy Local Signing" để mọi bản phát hành có CÙNG chữ ký
+#       → người dùng không phải cấp lại quyền Accessibility sau mỗi lần cập nhật. Xem docs/RELEASING.md.
+#   NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD
+#       chỉ dùng khi có tài khoản Apple Developer và chứng chỉ "Developer ID Application" (notarize).
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    env:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+      NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+      NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra tag khớp phiên bản trong Info.plist
+        run: |
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} không khớp CFBundleShortVersionString ${VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Nạp chứng chỉ ký
+        if: ${{ env.MACOS_CERT_P12 != '' }}
+        run: |
+          KEYCHAIN="${RUNNER_TEMP}/signing.keychain-db"
+          security create-keychain -p ci "${KEYCHAIN}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN}"
+          security unlock-keychain -p ci "${KEYCHAIN}"
+          echo "${MACOS_CERT_P12}" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+          security import "${RUNNER_TEMP}/cert.p12" -k "${KEYCHAIN}" -P "${MACOS_CERT_PASSWORD}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "${KEYCHAIN}" >/dev/null
+          security list-keychains -d user -s "${KEYCHAIN}" $(security list-keychains -d user | tr -d '"')
+          rm -f "${RUNNER_TEMP}/cert.p12"
+
+      - name: Build + đóng gói DMG
+        run: ./Tools/make-dmg.sh
+
+      - name: Tạo GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "${RUNNER_TEMP}/notes.md" <<NOTES
+          ## Cài đặt / cập nhật (Apple Silicon, macOS 13+)
+
+          Mở Terminal và chạy:
+
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/Tools/install.sh | CANDY_REPO=${GITHUB_REPOSITORY} bash
+          \`\`\`
+
+          Hoặc tải file DMG bên dưới, kéo Candy vào Applications, rồi chạy \`xattr -dr com.apple.quarantine /Applications/Candy.app\` trước khi mở (app chưa được Apple notarize).
+
+          NOTES
+          gh release create "${GITHUB_REF_NAME}" dist/*.dmg --title "Candy ${GITHUB_REF_NAME}" \
+              --notes-file "${RUNNER_TEMP}/notes.md" --generate-notes
