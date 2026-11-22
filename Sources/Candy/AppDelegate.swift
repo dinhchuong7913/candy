@@ -24,6 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] p in self?.refreshIcon(p) }
             .store(in: &cancellables)
 
+        InputController.shared.onStatusChange = { [weak self] in
+            guard let self = self else { return }
+            self.refreshIcon(self.store.prefs)
+        }
         requestPermissionAndStart()
     }
 
@@ -52,8 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshIcon(_ p: Prefs) {
         guard let button = statusItem?.button else { return }
         let running = InputController.shared.isRunning
-        // Icon menu bar: chỉ một chữ — V (tiếng Việt), E (tiếng Anh) hoặc ! (chưa có quyền).
-        button.image = StatusIcon.image(letter: !running ? "!" : (p.vietnamese ? "V" : "E"))
+        let foreign = InputController.shared.foreignInputMethod
+        // Icon menu bar: chỉ một chữ — V (tiếng Việt), E (tiếng Anh) hoặc ! (chưa có quyền / đang phải đứng ngoài).
+        button.image = StatusIcon.image(letter: !running || foreign != nil ? "!" : (p.vietnamese ? "V" : "E"))
         // Tuỳ chọn: thêm tên kiểu gõ khi đang gõ tiếng Việt (Cài đặt → Chung, mặc định tắt).
         let showMethod = running && p.vietnamese && p.showMethodInMenuBar
         button.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
@@ -61,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         button.imagePosition = showMethod ? .imageLeft : .imageOnly
         button.toolTip = !running
             ? "Candy chưa có quyền Accessibility"
+            : foreign != nil ? "Bộ gõ «\(foreign!)» của macOS đang bật — Candy tạm nghỉ để khỏi xung đột. Hãy chuyển bàn phím hệ thống về ABC."
             : "Candy — \(p.vietnamese ? "Tiếng Việt" : "English") · \(p.method.title) · \(p.hotkey.display) để chuyển"
     }
 
@@ -70,6 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if !InputController.shared.isRunning {
             menu.addItem(item("Cấp quyền Accessibility…", #selector(openAccessibilitySettings)))
+            menu.addItem(.separator())
+        } else if let foreign = InputController.shared.foreignInputMethod {
+            for line in ["Bộ gõ «\(foreign)» của macOS đang bật — Candy tạm nghỉ để khỏi xung đột",
+                         "Chuyển bàn phím hệ thống về ABC (hoặc gỡ bộ gõ đó) để dùng Candy"] {
+                let warn = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+                warn.isEnabled = false
+                menu.addItem(warn)
+            }
             menu.addItem(.separator())
         } else if IsSecureEventInputEnabled() {
             let warn = NSMenuItem(title: "Secure Input đang bật (ô mật khẩu) — tạm thời không gõ được tiếng Việt", action: nil, keyEquivalent: "")
@@ -128,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(item("Chuyển mã clipboard…", #selector(openConverter)))
+        menu.addItem(item("Ghi nhật ký gõ phím (gỡ lỗi)", #selector(toggleDebugLog), on: p.debugLog))
         menu.addItem(item("Cài đặt…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Thoát Candy", #selector(quit), key: "q"))
@@ -159,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleMacro() { store.prefs.macroEnabled.toggle() }
     @objc private func toggleSmartSwitch() { store.prefs.smartSwitch.toggle() }
     @objc private func toggleSiteSwitch() { store.prefs.siteSwitch.toggle() }
+    @objc private func toggleDebugLog() { store.prefs.debugLog.toggle() }
 
     @objc private func toggleExcludeFrontApp() {
         let id = InputController.shared.frontBundleID

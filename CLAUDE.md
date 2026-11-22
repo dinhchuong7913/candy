@@ -1,4 +1,6 @@
-# CLAUDE.md — ghi chú cho Claude khi làm việc với repo này
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Candy là bộ gõ tiếng Việt cho macOS (Apple Silicon, macOS 13+), viết bằng Swift, chạy dạng app menu bar.
 Làm lại các nhóm tính năng của EVKey; code viết mới hoàn toàn, không lấy từ source EVKey/OpenKey.
@@ -13,7 +15,15 @@ swift run --build-system native EngineSelfTest   # test lõi gõ (phải đạt 
 ./Tools/make-dmg.sh                              # dist/Candy-<phiên bản>.dmg
 ./Tools/setup-signing.sh                         # tạo chứng chỉ tự cấp "Candy Local Signing" (một lần / máy)
 python3 Tools/make_icons.py                      # sinh lại Resources/AppIcon.icns (cần Pillow)
+open -n -W build/Candy.app --args --typing-test /tmp/ket-qua.txt   # tự kiểm tra gõ đầu-cuối (xem dưới)
+swiftc -parse Sources/Candy/*.swift              # chỉ kiểm tra cú pháp phần app (khi không build được, vd. trên Linux)
 ```
+
+- Không có lint, không có XCTest, không chạy riêng từng ca test được: `EngineSelfTest` luôn chạy toàn bộ
+  (vài giây), in `FAIL (dòng N): "phím" → "ra", mong đợi "…"` cho từng ca hỏng và thoát mã 1. Muốn thử nhanh một ca thì
+  thêm tạm một dòng `check(...)` rồi chạy lại.
+- `build.sh` chạy test trước rồi mới build (test hỏng → dừng); CI (`ci.yml`) chỉ gọi đúng `./build.sh`.
+  `build.sh` tự thêm `--build-system native`; ghi đè bằng `BUILD_SYSTEM=<tên>` hoặc `BUILD_SYSTEM=` (dùng mặc định toolchain).
 
 ## Cấu trúc
 
@@ -65,23 +75,54 @@ docs/RELEASING.md         quy trình phát hành, chữ ký, cách người dùn
 - Chính tả có hai mức: `isValid(strict: false)` (còn có thể thành từ — dùng để quyết định có áp dấu không) và
   `strict: true` (từ hoàn chỉnh — dùng lúc hết từ để tự khôi phục `raw`). Không kiểm tra luật c/k/g/gh với nguyên âm
   và chấp nhận phụ âm cuối `k`, để `Bắc Kạn`, `Đắk Lắk` không bị khôi phục nhầm.
-- Hoàn tác (gõ lặp: `ass` → `as`) chuyển từ sang `literal` — từ đó không biến đổi nữa cho tới hết từ.
+- Hoàn tác (gõ lặp: `ass` → `as`) chuyển từ sang `literal` — từ đó không biến đổi nữa cho tới hết từ, TRỪ KHI người dùng
+  xoá lùi: `reviveLiteral` cho từ "sống lại" nếu phần còn lại gõ lại từ đầu vẫn ra đúng chữ đang hiện (`texx<s` → `té`,
+  `nhuwg <<<<uwng` → `nhưng`). Không có bước này thì gõ sai một lần là kẹt không bỏ dấu lại được.
 - `ưo` / `uơ` + ký tự theo sau tự thành `ươ` (`normalize`); `uow` giữ `uơ` khi phụ âm đầu là `h`/`th` và chưa có gì theo sau.
 - Xoá lùi: sửa trực tiếp `letters`, dựng lại `raw` bằng `canonicalKeys`; xoá chữ đang mang dấu thì mất dấu.
 - Bảng mã không phải Unicode dựng sẵn: đơn vị xoá lùi tính theo scalar; riêng Unicode tổ hợp trong app `com.apple.*`
   tính theo cụm (`clusterBackspace`).
 
 Thay đổi hành vi gõ **phải kèm ca test** trong `Sources/EngineSelfTest/main.swift`
-(`check("phím gõ", "kết quả")`; trong chuỗi phím `<` là xoá lùi, `~` là ESC). Bài test khứ hồi duyệt mọi âm tiết hợp lệ
-× Telex/VNI — nếu thêm vần mới vào `Word.nuclei` thì thêm vào bảng `rhymes` của test.
+(`check("phím gõ", "kết quả")`; trong chuỗi phím `<` là xoá lùi, `~` là ESC; ca cần cấu hình khác mặc định thì truyền
+closure: `check("a1", "á") { $0.config.method = .vni }`, gõ ở chế độ Anh thì thêm `vietnamese: false`).
+Bài test khứ hồi duyệt mọi âm tiết hợp lệ × Telex/VNI — nếu thêm vần mới vào `Word.nuclei` thì thêm vào bảng `rhymes` của test.
 
 ## Cách phần app hoạt động
 
-- Bắt phím: `CGEvent.tapCreate(.cgSessionEventTap, .headInsertEventTap, .defaultTap)` trên main run loop; cần quyền
-  Accessibility. Callback C gọi `InputController.shared.handle`. Ký tự lấy bằng `keyboardGetUnicodeString`.
+- Bắt phím: `CGEvent.tapCreate(.cgSessionEventTap, .headInsertEventTap, .defaultTap)`; cần quyền Accessibility.
+  Run loop source của tap nằm trên **luồng riêng** `vn.candy.event-tap` (QoS userInteractive), KHÔNG phải luồng chính —
+  luồng chính bận thì phím không trễ và tap không bị macOS tắt vì quá hạn. Callback C gọi `InputController.shared.handle`.
+  Ký tự lấy bằng `keyboardGetUnicodeString`.
+- Hai luồng dùng chung `engine`, `state` (`KeyState` — ảnh chụp `Prefs` + cờ theo app trước mặt), `pendingMods`,
+  `keySinceModifier` → mọi chỗ đụng tới phải giữ `InputController.lock` (NSLock, không đệ quy). Luồng bắt phím không
+  đọc/ghi `SettingsStore`: đọc `state`, còn ghi thì `DispatchQueue.main.async` (`commitMode`). Không gán `store.prefs`
+  khi đang giữ `lock` (sink `apply` sẽ khoá lại → treo). Thêm tuỳ chọn mà đường xử lý phím cần đọc: thêm vào `KeyState`
+  và gán trong `apply`.
+- `eventSource` đặt `localEventsSuppressionInterval = 0` và cho phép mọi sự kiện thật trong lúc "suppression" — để phím
+  thật gõ ngay sau sự kiện Candy tự phát không bị macOS nuốt. Đừng bỏ.
 - Gửi phím: `CGEvent` bàn phím với `keyboardSetUnicodeString`, phát bằng `tapPostEvent(proxy)`; sự kiện tự phát mang
   `eventSourceUserData = marker` để bỏ qua. Sự kiện post trong callback đi trước sự kiện gốc được trả về.
-- Reset engine khi: click chuột, phím di chuyển, có ⌘/⌃, đổi app, đổi trang web.
+- `Engine` không biết gì về bàn phím/app: `InputController` chỉ gọi `handleChar`, `handleBackspace`, `restoreRawKeys` (ESC),
+  `disableSpellCheckForCurrentWord` (⌃), `disableVietnameseForCurrentWord` (⌥), `reset`, rồi phát `Output` nhận về.
+- `SiteTracker` dò URL bằng `Timer` 0,6 giây, chỉ khi app trước mặt là trình duyệt; báo trang đổi về `InputController`.
+- Candy **đứng ngoài** (reset + cho phím đi qua, icon `!`) khi nguồn nhập của macOS không phải bàn phím thường
+  (`refreshInputSource`: Telex của Apple, VietTelex, tiếng Nhật…) — hai bộ gõ cùng xử lý một phím thì mất/xoá chữ.
+  Phím tự lặp (giữ phím, trừ xoá lùi) cũng reset + đi qua.
+- Tự kiểm tra đầu-cuối (`TypingTest.swift`, cờ `--typing-test <file>`): mở cửa sổ riêng, phát phím tầng HID ở nhiều tốc độ
+  (60 → 0 ms, có gõ chồng phím), so với kết quả lõi gõ tính ra, ghi báo cáo rồi thoát. Cần thoát Candy đang chạy trước
+  (hai tap cùng lúc) và bản build phải có quyền Accessibility. Chiếm focus ~30 giây.
+- Nhật ký gỡ lỗi: menu → "Ghi nhật ký gõ phím (gỡ lỗi)" (`Prefs.debugLog`) → `~/Library/Logs/Candy/keys.log`, mỗi phím một
+  dòng (mã phím, cờ, tự lặp, độ trễ, lý do reset / kết quả engine) cùng các mốc APP / IME / MOUSE / TAP-DISABLED.
+- "Sửa lỗi gợi ý" (ký tự rỗng U+202F + xoá thêm một lần) chỉ áp khi ô nhập đang focus **thật sự có đoạn bôi đen**
+  (`hasSelection`, hỏi `AXSelectedTextRange`, giới hạn 50 ms trên luồng bắt phím). Áp vô điều kiện thì ở ô nhập web không
+  nhận U+202F, lần xoá thêm ăn mất một chữ thật (`naf` → còn `à`) — đây là lỗi "mất chữ" đã bắt được qua `keys.log`.
+- Sự kiện mang ký tự Unicode (`sendUnits`) phải dùng mã phím KHÔNG trùng phím thật đang giữ (`heldKeys`, `carrierKeys`).
+  Trước đây luôn dùng mã 0 (= phím `a`): gõ nhanh `a` rồi phím dấu khi `a` chưa nhả thì app họ Chromium (Edge, Chrome,
+  VS Code) coi sự kiện là phím tự lặp và bỏ → mất ký tự có dấu. Đây là nguyên nhân chính của lỗi "mất chữ khi gõ nhanh"
+  (đối chiếu `keys.log`: 100% lần mất chữ trùng lúc `a` còn giữ). `--typing-test` trong NSTextView KHÔNG bắt được lỗi này.
+- Reset engine khi: click chuột, phím di chuyển, có ⌘/⌃, đổi app, đổi trang web **làm đổi chế độ Việt/Anh**
+  (URL đổi mà chế độ giữ nguyên thì không reset — tránh hỏng từ đang gõ). `SiteTracker` hụt URL 3 lần liền mới coi là rời trang.
 - Nhớ chế độ: toggle khi đang ở trang web đã nhận diện → lưu `siteModes[site]`; còn lại lưu `appModes[bundleID]`.
   Đổi trang: lấy `siteModes[site]`, không có thì `appModes[trình duyệt]`, không có nữa thì giữ nguyên.
 - `Prefs` thêm trường mới: chỉ cần khai báo kèm giá trị mặc định — `SettingsStore.load` tự trộn với JSON cũ.
@@ -108,6 +149,8 @@ Thay đổi hành vi gõ **phải kèm ca test** trong `Sources/EngineSelfTest/m
 
 ## Chưa kiểm chứng / đã biết còn yếu
 
+- Lỗi "mất chữ khi gõ nhanh" (bản 1.2.0): hai nguyên nhân đã bắt được qua `keys.log` là mã phím vỏ trùng phím đang giữ
+  và mẹo "sửa lỗi gợi ý" ăn chữ (xem trên). Bản sửa chưa được chủ repo xác nhận lại bằng gõ thật trong Edge / VS Code.
 - `SiteTracker`: đọc URL trên Chrome/Edge/Arc phụ thuộc AppleScript + quyền Automation; Firefox có thể không đọc được.
 - TCVN3 / VNI Windows: bảng byte viết theo trí nhớ, mới test khứ hồi nội bộ, chưa đối chiếu font thật.
 - Workflow GitHub Actions và việc `codesign` nhận chứng chỉ tự cấp trên runner chưa chạy thật lần nào.

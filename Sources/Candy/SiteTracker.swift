@@ -46,6 +46,8 @@ final class SiteTracker {
     private var bundleID = ""
     private var timer: Timer?
     private var busy = false
+    /// Số lần liên tiếp không đọc được URL khi đang có trang.
+    private var misses = 0
     private var generation = 0
 
     // ── Trạng thái trên hàng đợi nền ──
@@ -75,6 +77,7 @@ final class SiteTracker {
     private func restart() {
         generation += 1
         busy = false
+        misses = 0
         timer?.invalidate()
         timer = nil
         currentURL = nil
@@ -99,6 +102,13 @@ final class SiteTracker {
             DispatchQueue.main.async {
                 guard gen == self.generation else { return }
                 self.busy = false
+                // Trình duyệt đang bận (vd. người dùng gõ nhanh) thì truy vấn dễ quá hạn: một lần hụt không có nghĩa
+                // là đã rời trang — chờ hụt 3 lần liền (~2 giây) mới coi là mất trang, tránh nhảy chế độ giữa chừng.
+                if url == nil && self.currentSite != nil {
+                    self.misses += 1
+                    if self.misses < 3 { return }
+                }
+                self.misses = 0
                 self.publish(url: url)
             }
         }

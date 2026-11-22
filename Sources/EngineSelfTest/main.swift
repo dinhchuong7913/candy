@@ -44,6 +44,18 @@ func check(_ keys: String, _ expected: String, _ setup: @escaping (Engine) -> Vo
     }
 }
 
+// ───────────── Gõ sai rồi xoá lùi gõ lại: từ literal phải bỏ dấu lại được ─────────────
+check("texx", "tex")
+check("texx<s", "té")
+check("texx<<<tes", "té")
+check("ass", "as")
+check("ass<<af", "à")
+check("nhuwg ", "nhuwg ")                 // từ sai chính tả → khôi phục phím gốc
+check("nhuwg <<<<uwng", "nhưng")         // xoá lùi về từ đã khôi phục rồi gõ lại
+check("nhuwg <<<<ung", "nhung")
+check("aaa<", "a")
+check("aaa<a", "â")
+
 // ───────────── Telex cơ bản ─────────────
 check("tieengs vieetj", "tiếng việt")
 check("Tieengs Vieetj", "Tiếng Việt")
@@ -205,7 +217,7 @@ check("tooi <s", "tối")
 check("tooi  <<f", "tồi")
 check("chao<<<<xin", "xin")
 check("ass<", "a")
-check("ass<s", "as")
+check("ass<s", "á")                     // xoá lùi rồi gõ lại = gõ mới, không còn kẹt ở literal
 check("ddd<a", "da")
 check("user <", "user")
 check("user <s", "users")

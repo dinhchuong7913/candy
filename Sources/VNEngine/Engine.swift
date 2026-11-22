@@ -79,6 +79,7 @@ public final class Engine {
             let old = units(word)
             word.removeLast(method: config.method, modern: config.modernTone)
             let new = units(word)
+            reviveLiteral(shown: new)
             let p = commonPrefix(old, new)
             let bs = old.count - p
             let text = new[p...].joined()
@@ -154,6 +155,21 @@ public final class Engine {
         tempSpellOff = false
         tempEnglish = false
         return out
+    }
+
+    /// Từ đang ở dạng literal (đã hoàn tác dấu / đã bị khôi phục phím gốc) mà người dùng xoá lùi để gõ lại: nếu phần còn
+    /// lại gõ lại từ đầu vẫn cho đúng những gì đang hiện trên màn hình thì cho từ "sống lại" để bỏ dấu được tiếp
+    /// ("texx" → xoá "x" → gõ "s" phải ra "té", không kẹt ở "tes").
+    private func reviveLiteral(shown: [String]) {
+        guard word.literal, !tempEnglish, !word.isEmpty else { return }
+        var fresh = Word()
+        for l in word.letters {
+            guard fresh.feed(l.base, cfg: config, spell: spellActive) else { return }
+        }
+        guard !fresh.literal else { return }
+        let again = units(fresh)
+        guard again.count == shown.count, commonPrefix(again, shown) == shown.count else { return }
+        word = fresh
     }
 
     private func literalWord(_ raw: [Character]) -> Word {

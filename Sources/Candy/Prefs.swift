@@ -73,6 +73,8 @@ struct Prefs: Codable, Equatable {
     var restoreOnEsc = false
     var ctrlTempSpellOff = true
     var optionTempEnglish = false
+    /// Ghi nhật ký gỡ lỗi từng phím vào ~/Library/Logs/Candy/keys.log (mã phím + kết quả xử lý — từ mã phím suy ra được nội dung đã gõ, chỉ bật khi cần gỡ lỗi).
+    var debugLog = false
 
     var engineConfig: EngineConfig {
         var c = EngineConfig()
