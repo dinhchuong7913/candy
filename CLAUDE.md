@@ -14,7 +14,7 @@ swift run --build-system native EngineSelfTest   # test lõi gõ (phải đạt 
 ./build.sh install                               # như trên, rồi chép vào /Applications và mở
 ./Tools/make-dmg.sh                              # dist/Candy-<phiên bản>.dmg
 ./Tools/setup-signing.sh                         # tạo chứng chỉ tự cấp "Candy Local Signing" (một lần / máy)
-python3 Tools/make_icons.py                      # sinh lại Resources/AppIcon.icns (cần Pillow)
+swiftc -O Tools/make_icons.swift -o /tmp/make_icons && /tmp/make_icons   # sinh lại Resources/AppIcon.icns
 open -n -W build/Candy.app --args --typing-test /tmp/ket-qua.txt   # tự kiểm tra gõ đầu-cuối (xem dưới)
 swiftc -parse Sources/Candy/*.swift              # chỉ kiểm tra cú pháp phần app (khi không build được, vd. trên Linux)
 ```
@@ -127,7 +127,8 @@ Bài test khứ hồi duyệt mọi âm tiết hợp lệ × Telex/VNI — nếu
   Đổi trang: lấy `siteModes[site]`, không có thì `appModes[trình duyệt]`, không có nữa thì giữ nguyên.
 - `Prefs` thêm trường mới: chỉ cần khai báo kèm giá trị mặc định — `SettingsStore.load` tự trộn với JSON cũ.
 - Icon menu bar: chỉ chữ **V** / **E** / **!**, không nền, `StatusIcon.glyphHeight = 13` (chủ repo đã chốt — đừng đổi
-  sang ô nền hay hình viên kẹo). Icon ứng dụng là viên kẹo hồng.
+  sang ô nền hay hình viên kẹo). Icon ứng dụng là viên kẹo trắng mang chữ V có dấu sắc trên nền hồng, kiểu icon macOS
+  (vẽ bằng CoreGraphics trong `Tools/make_icons.swift`).
 
 ## Chữ ký và phát hành
 

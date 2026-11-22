@@ -78,8 +78,8 @@ curl -fsSL https://raw.githubusercontent.com/OWNER/candy/main/Tools/install.sh |
 - **Menu bar**: chỉ một chữ, không nền — **V** = tiếng Việt, **E** = tiếng Anh, **!** = chưa có quyền Accessibility.
   Chữ được vẽ thành ảnh template cao 13pt cho bằng các icon bên cạnh; chỉnh `glyphHeight` / `weight` trong
   `StatusIcon.swift` nếu muốn to/nhỏ, đậm/nhạt hơn. Muốn hiện thêm tên kiểu gõ thì bật ở Cài đặt → Chung → Menu bar.
-- **Icon ứng dụng**: `Resources/AppIcon.icns`, sinh bằng `python3 Tools/make_icons.py` (cần Pillow). Sửa màu/hình
-  trong script rồi chạy lại; script cũng xuất `icon-preview.png` để xem trước.
+- **Icon ứng dụng**: `Resources/AppIcon.icns`, sinh bằng `swiftc -O Tools/make_icons.swift -o /tmp/make_icons && /tmp/make_icons`
+  (không cần thư viện ngoài). Sửa màu/hình trong script rồi chạy lại; thêm một đường dẫn `.png` để xuất ảnh xem trước.
 
 ## Nhớ Việt/Anh theo trang web
 
@@ -108,7 +108,7 @@ Sources/Candy/          app menu bar
   InputController.swift  event tap, phím chuyển, gửi phím
   SiteTracker.swift      đọc URL tab đang mở của trình duyệt
   StatusIcon.swift       vẽ icon menu bar
-Tools/make_icons.py      sinh AppIcon.icns và ảnh xem trước
+Tools/make_icons.swift   sinh AppIcon.icns và ảnh xem trước
   AppDelegate.swift      menu bar, quyền Accessibility
   SettingsView.swift     cửa sổ cài đặt (SwiftUI)
   Prefs.swift            cấu hình (UserDefaults)

@@ -157,3 +157,34 @@ extension CodeTable {
         }
     }
 }
+
+// MARK: - Thông tin phiên bản
+
+enum AppInfo {
+    private static let info = Bundle.main.infoDictionary
+    /// "1.2.0" — CFBundleShortVersionString của bundle đang chạy.
+    static let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+    /// Số build — CFBundleVersion.
+    static let build = info?["CFBundleVersion"] as? String ?? "?"
+    static let bundleID = Bundle.main.bundleIdentifier ?? "?"
+    static let path = Bundle.main.bundlePath
+    static let repoURL = "https://github.com/dinhchuong7913/candy"
+
+    /// Thời điểm build (ngày sửa của file thực thi) — để biết bản đang chạy có phải bản vừa build không.
+    static let buildDate: String = {
+        guard let exe = Bundle.main.executablePath,
+              let date = (try? FileManager.default.attributesOfItem(atPath: exe))?[.modificationDate] as? Date else { return "?" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "dd/MM/yyyy HH:mm"
+        return f.string(from: date)
+    }()
+
+    static let system: String = {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    }()
+
+    /// Gộp lại để chép gửi khi báo lỗi.
+    static let summary = "Candy \(version) (\(build)) — build \(buildDate) — \(system)"
+}

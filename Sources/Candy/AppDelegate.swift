@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(item("Chuyển mã clipboard…", #selector(openConverter)))
         menu.addItem(item("Ghi nhật ký gõ phím (gỡ lỗi)", #selector(toggleDebugLog), on: p.debugLog))
-        menu.addItem(item("Cài đặt…", #selector(openSettings), key: ","))
+        menu.addItem(item("Cài đặt…", #selector(showCandySettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Thoát Candy", #selector(quit), key: "q"))
     }
@@ -197,7 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showSettingsWindow()
     }
 
-    @objc private func openSettings() {
+    /// Không đặt tên `openSettings`: macOS mới tự gắn icon bánh răng cho mục menu có action tên đó.
+    @objc private func showCandySettings() {
         showSettingsWindow()
     }
 

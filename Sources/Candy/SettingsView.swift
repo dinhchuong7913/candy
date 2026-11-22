@@ -5,7 +5,7 @@ import ServiceManagement
 import UniformTypeIdentifiers
 import VNEngine
 
-enum SettingsTab: Hashable { case general, typing, macro, apps, sites, convert, about }
+enum SettingsTab: Hashable { case general, typing, macro, apps, sites, convert, about, version }
 
 /// Trạng thái giao diện của cửa sổ cài đặt.
 /// Không dùng `@State`: với SDK macOS mới, `@State` là macro cần plugin SwiftUIMacros — plugin này chỉ có trong Xcode,
@@ -51,6 +51,8 @@ struct SettingsView: View {
                 .tabItem { Label("Chuyển mã", systemImage: "arrow.left.arrow.right") }.tag(SettingsTab.convert)
             AboutTab()
                 .tabItem { Label("Hướng dẫn", systemImage: "questionmark.circle") }.tag(SettingsTab.about)
+            VersionTab()
+                .tabItem { Label("Phiên bản", systemImage: "info.circle") }.tag(SettingsTab.version)
         }
         .padding(12)
         .frame(width: 700, height: 580)
@@ -560,5 +562,52 @@ struct AboutTab: View {
             Spacer()
         }
         .padding()
+    }
+}
+
+// MARK: - Phiên bản
+
+struct VersionTab: View {
+    private let rows: [(String, String)] = [
+        ("Phiên bản", AppInfo.version),
+        ("Số build", AppInfo.build),
+        ("Ngày build", AppInfo.buildDate),
+        ("Bundle ID", AppInfo.bundleID),
+        ("Đang chạy từ", AppInfo.path),
+        ("Hệ điều hành", AppInfo.system),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Candy").font(.title).bold()
+                    Text("Bộ gõ tiếng Việt cho macOS").foregroundColor(.secondary)
+                }
+            }
+            Divider()
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
+                ForEach(0..<rows.count, id: \.self) { i in
+                    GridRow {
+                        Text(rows[i].0).foregroundColor(.secondary)
+                        Text(rows[i].1).textSelection(.enabled)
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Button("Chép thông tin phiên bản") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(AppInfo.summary, forType: .string)
+                }
+                Button("Mở trang GitHub") {
+                    if let url = URL(string: AppInfo.repoURL) { NSWorkspace.shared.open(url) }
+                }
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
