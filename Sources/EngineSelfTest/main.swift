@@ -56,6 +56,19 @@ check("nhuwg <<<<ung", "nhung")
 check("aaa<", "a")
 check("aaa<a", "â")
 
+// ───────────── Hoàn tác dấu phải giữ chữ hoa ─────────────
+check("NOWW", "NOW")
+check("Noww", "Now")
+check("noWW", "noW")
+check("ASS", "AS")
+check("AAA", "AA")
+check("DDD", "DD")
+check("Ddd", "Dd")
+check("TEXX", "TEX")
+check("NOWW ", "NOW ")
+check("TEXX<S", "TÉ")                     // xoá lùi rồi gõ lại: từ sống lại vẫn giữ chữ hoa
+check("NOWW<<<<nOW", "nƠ")
+
 // ───────────── Telex cơ bản ─────────────
 check("tieengs vieetj", "tiếng việt")
 check("Tieengs Vieetj", "Tiếng Việt")

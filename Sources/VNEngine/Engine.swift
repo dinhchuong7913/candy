@@ -164,7 +164,8 @@ public final class Engine {
         guard word.literal, !tempEnglish, !word.isEmpty else { return }
         var fresh = Word()
         for l in word.letters {
-            guard fresh.feed(l.base, cfg: config, spell: spellActive) else { return }
+            let key = l.upper ? Character(String(l.base).uppercased()) : l.base
+            guard fresh.feed(key, cfg: config, spell: spellActive) else { return }
         }
         guard !fresh.literal else { return }
         let again = units(fresh)

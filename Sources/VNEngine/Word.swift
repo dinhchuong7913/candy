@@ -406,7 +406,7 @@ struct Word {
         letters.removeLast()
         if letters.isEmpty { self = Word(); return }
         if literal {
-            raw = letters.map { $0.base }
+            raw = letters.map { $0.upper ? Character(String($0.base).uppercased()) : $0.base }
         } else {
             if !letters.contains(where: { VN.isVowel($0.base) }) { tone = 0 }
             raw = canonicalKeys(method: method)
@@ -476,7 +476,8 @@ struct Word {
 
     /// Mỗi phần tử là chuỗi đã mã hoá của một chữ cái.
     func render(cfg: EngineConfig) -> [String] {
-        if literal { return letters.map { String($0.base) } }
+        // Chữ gõ trước khi hoàn tác vẫn ở dạng (chữ thường + cờ hoa) → phải trả lại chữ hoa ("NOWW" → "NOW", không phải "noW").
+        if literal { return letters.map { $0.upper ? String($0.base).uppercased() : String($0.base) } }
         let tp = tonePosition(modern: cfg.modernTone)
         var out: [String] = []
         out.reserveCapacity(letters.count)
