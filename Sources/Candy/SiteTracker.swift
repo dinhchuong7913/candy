@@ -37,11 +37,13 @@ final class SiteTracker {
     private(set) var browserActive = false
     /// Gọi trên luồng chính khi trang hiện tại đổi.
     var onChange: ((String?) -> Void)?
+    /// Gọi trên luồng chính mỗi khi URL đọc được đổi (kể cả khi khoá trang giữ nguyên).
+    var onURLChange: ((String?) -> Void)?
 
     private var enabled = false
     private var includePath = false
     private var useScript = true
-    private var currentURL: String?
+    private(set) var currentURL: String?
     private var pid: pid_t = 0
     private var bundleID = ""
     private var timer: Timer?
@@ -80,6 +82,7 @@ final class SiteTracker {
         misses = 0
         timer?.invalidate()
         timer = nil
+        if currentURL != nil { onURLChange?(nil) }
         currentURL = nil
         currentSite = nil
         browserActive = enabled && pid != 0 && SiteTracker.isBrowser(bundleID)
@@ -115,7 +118,9 @@ final class SiteTracker {
     }
 
     private func publish(url: String?) {
+        let urlChanged = url != currentURL
         currentURL = url
+        if urlChanged { onURLChange?(url) }
         let key = url.flatMap { SiteTracker.siteKey($0, includePath: includePath) }
         if key != currentSite {
             currentSite = key

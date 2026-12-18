@@ -61,6 +61,7 @@ curl -fsSL https://raw.githubusercontent.com/OWNER/candy/main/Tools/install.sh |
 | Theo trang web | Trong trình duyệt: nhớ Việt/Anh theo tên miền (hoặc tên miền + đường dẫn) của tab đang mở |
 | Phụ âm | Cho phép z w j f; gõ tắt phụ âm đầu (f→ph, j→gi, w→qu) và cuối (g→ng, h→nh, k→ch) |
 | Tiện ích | Tự viết hoa đầu câu, công cụ chuyển mã (kèm đổi hoa/thường, bỏ dấu), khởi động cùng macOS |
+| Điều khiển Windows từ xa | Trong trang Teleport desktop (web) hoặc app/trang tự chọn ở menu: ⌘ gửi đi như Ctrl (⌘C → Ctrl+C); ⌘Tab, ⌘Space, ⌘` vẫn của macOS |
 | Tương thích | Sửa lỗi gợi ý ở trình duyệt/Excel, chế độ gửi từng ký tự |
 
 ### Những chỗ được làm kỹ hơn

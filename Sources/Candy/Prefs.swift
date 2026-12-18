@@ -62,6 +62,23 @@ struct Prefs: Codable, Equatable {
     var siteModes: [String: Bool] = [:]
     /// Ứng dụng loại trừ: luôn gõ tiếng Anh.
     var excludedApps: [String] = []
+    /// Ứng dụng điều khiển máy Windows từ xa: trong các app này phím ⌘ được gửi đi như Ctrl (⌘C → Ctrl+C).
+    var cmdAsCtrlApps: [String] = ["gravitational.teleport.connect"]
+    /// Tự nhận trang điều khiển Windows của Teleport bản web (…/web/cluster/<cụm>/desktops/…) trong trình duyệt.
+    var cmdAsCtrlTeleportWeb = true
+    /// Tên miền trang web điều khiển máy từ xa do người dùng tự thêm (vd. "remote.congty.vn").
+    var cmdAsCtrlSites: [String] = []
+
+    /// URL này có phải trang điều khiển máy Windows từ xa không (→ ⌘ gửi đi như Ctrl).
+    func isRemoteDesktop(url: String?) -> Bool {
+        guard let url = url else { return false }
+        if cmdAsCtrlTeleportWeb {
+            let path = (URLComponents(string: url)?.path ?? "").lowercased()
+            if path.contains("/web/cluster/") && path.contains("/desktops/") { return true }
+        }
+        guard !cmdAsCtrlSites.isEmpty, let host = SiteTracker.siteKey(url, includePath: false) else { return false }
+        return cmdAsCtrlSites.contains(host)
+    }
 
     var hotkey = Hotkey()
     var beepOnSwitch = false

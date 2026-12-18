@@ -38,6 +38,12 @@ private struct KeyState {
     var sendKeyStepByStep = false
     /// Tính theo app đang ở trước.
     var frontExcluded = false
+    var cmdAsCtrlApps: Set<String> = []
+    /// App trước mặt là app điều khiển Windows từ xa → ⌘ gửi đi như Ctrl.
+    var frontCmdAsCtrl = false
+    /// Tab đang mở trong trình duyệt là trang điều khiển Windows từ xa (Teleport web…) → ⌘ gửi đi như Ctrl.
+    var siteCmdAsCtrl = false
+    var cmdAsCtrl: Bool { frontCmdAsCtrl || siteCmdAsCtrl }
     var frontAutocomplete = false
     var frontPID: pid_t = 0
     var frontIsExcel = false
@@ -173,6 +179,16 @@ final class InputController {
             src.setLocalEventsFilterDuringSuppressionState(all, state: .eventSuppressionStateRemoteMouseDrag)
         }
         sites.onChange = { [weak self] site in self?.siteChanged(site) }
+        sites.onURLChange = { [weak self] url in
+            guard let self = self else { return }
+            let remote = self.store.prefs.isRemoteDesktop(url: url)
+            self.lock.lock()
+            let changed = self.state.siteCmdAsCtrl != remote
+            self.state.siteCmdAsCtrl = remote
+            let logging = self.state.debugLog
+            self.lock.unlock()
+            if changed && logging { KeyLog.write("CMD-AS-CTRL site=\(remote)") }
+        }
         apply(store.prefs)
         store.$prefs
             .sink { [weak self] p in self?.apply(p) }
@@ -235,6 +251,9 @@ final class InputController {
         state.fixBrowserAutocomplete = p.fixBrowserAutocomplete
         state.sendKeyStepByStep = p.sendKeyStepByStep
         state.frontExcluded = state.excludedApps.contains(frontBundleID)
+        state.cmdAsCtrlApps = Set(p.cmdAsCtrlApps)
+        state.frontCmdAsCtrl = state.cmdAsCtrlApps.contains(frontBundleID)
+        state.siteCmdAsCtrl = p.isRemoteDesktop(url: sites.currentURL)
         let startLog = p.debugLog && !state.debugLog
         state.debugLog = p.debugLog
         lock.unlock()
@@ -242,7 +261,8 @@ final class InputController {
             KeyLog.restart()
             KeyLog.write("START method=\(p.method.rawValue) table=\(p.codeTable.rawValue) app=\(frontBundleID) ime=\(foreignInputMethod ?? "-")")
         }
-        sites.configure(enabled: p.smartSwitch && p.siteSwitch, includePath: p.siteIncludePath, useScript: p.siteUseAppleScript)
+        // Dò URL cũng cần cho việc nhận trang điều khiển Windows từ xa, kể cả khi tắt "nhớ theo trang web".
+        sites.configure(enabled: (p.smartSwitch && p.siteSwitch) || p.cmdAsCtrlTeleportWeb || !p.cmdAsCtrlSites.isEmpty, includePath: p.siteIncludePath, useScript: p.siteUseAppleScript)
     }
 
     var isRunning: Bool { tap != nil }
@@ -321,6 +341,7 @@ final class InputController {
         // App Cocoa của Apple xoá cả cụm ký tự tổ hợp bằng một lần xoá lùi.
         engine.clusterBackspace = id.hasPrefix("com.apple.")
         state.frontExcluded = state.excludedApps.contains(id)
+        state.frontCmdAsCtrl = state.cmdAsCtrlApps.contains(id)
         state.frontAutocomplete = InputController.autocompleteApps.contains(id)
         state.frontPID = app?.processIdentifier ?? 0
         state.frontIsExcel = id == "com.microsoft.Excel"
@@ -377,14 +398,18 @@ final class InputController {
         case .flagsChanged:
             lock.lock()
             handleFlags(event)
+            let remap = state.cmdAsCtrl
             lock.unlock()
+            if remap { InputController.commandToControl(event, isFlagsChanged: true) }
             return pass
         case .keyUp:
             if event.getIntegerValueField(.eventSourceUserData) == InputController.marker { return pass }
             lock.lock()
             heldKeys.remove(event.getIntegerValueField(.keyboardEventKeycode))
             if state.debugLog { KeyLog.write("UP code=\(event.getIntegerValueField(.keyboardEventKeycode))") }
+            let remap = state.cmdAsCtrl
             lock.unlock()
+            if remap { InputController.commandToControl(event, isFlagsChanged: false) }
             return pass
         case .keyDown:
             if event.getIntegerValueField(.eventSourceUserData) == InputController.marker { return pass }
@@ -400,10 +425,39 @@ final class InputController {
                 KeyLog.write("KEY code=\(code) flags=\(String(event.flags.rawValue, radix: 16)) rep=\(rep) late=\(late)ms \(trace)")
                 if code == 49 || code == 36 || code == 43 || code == 47 { KeyLog.snapshotScreen(pid: state.frontPID) }
             }
+            // Đổi SAU khi Candy xử lý xong (phím chuyển, reset vì có ⌘… vẫn tính theo phím thật).
+            if state.cmdAsCtrl, result != nil { InputController.commandToControl(event, isFlagsChanged: false) }
             return result
         default:
             return pass
         }
+    }
+
+    // MARK: - ⌘ → Ctrl trong app điều khiển Windows từ xa
+
+    /// Phím vẫn để macOS xử lý dù đang đổi ⌘ → Ctrl: Tab (đổi app), Space (Spotlight), ` (đổi cửa sổ).
+    private static let cmdKeptKeys: Set<Int64> = [48, 49, 50]
+
+    /// Sửa sự kiện tại chỗ: cờ ⌘ thành cờ ⌃ (kể cả bit trái/phải mức thiết bị), phím ⌘ trái/phải thành ⌃ trái/phải.
+    /// Máy Windows bên kia nhận Ctrl thay vì phím Windows.
+    private static func commandToControl(_ event: CGEvent, isFlagsChanged: Bool) {
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        if isFlagsChanged {
+            if code == 55 { event.setIntegerValueField(.keyboardEventKeycode, value: 59) }
+            else if code == 54 { event.setIntegerValueField(.keyboardEventKeycode, value: 62) }
+        } else if cmdKeptKeys.contains(code) {
+            return
+        }
+        var raw = event.flags.rawValue
+        let command: UInt64 = 0x100000, control: UInt64 = 0x40000
+        let leftCmd: UInt64 = 0x08, rightCmd: UInt64 = 0x10, leftCtrl: UInt64 = 0x01, rightCtrl: UInt64 = 0x2000
+        guard raw & command != 0 else { return }
+        let right = raw & rightCmd != 0, left = raw & leftCmd != 0
+        raw &= ~(command | leftCmd | rightCmd)
+        raw |= control
+        if right { raw |= rightCtrl }
+        if left || !right { raw |= leftCtrl }
+        event.flags = CGEventFlags(rawValue: raw)
     }
 
     /// Đổi chế độ bằng phím chuyển (luồng bắt phím, đang giữ `lock`): có hiệu lực ngay, phần lưu cấu hình đẩy về luồng chính.

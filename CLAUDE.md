@@ -40,7 +40,8 @@ Sources/Candy/            app
   AppDelegate.swift       status item, menu, xin quyền Accessibility, cửa sổ cài đặt
   StatusIcon.swift        icon menu bar: glyph V / E / ! vẽ thành ảnh template
   SettingsView.swift      cửa sổ cài đặt SwiftUI (các tab) + UIState
-  Prefs.swift             struct Prefs (Codable, lưu JSON trong UserDefaults) + SettingsStore
+  Prefs.swift             struct Prefs (Codable, lưu JSON trong UserDefaults) + SettingsStore + AppInfo (phiên bản, ngày build)
+  TypingTest.swift        tự kiểm tra gõ đầu-cuối (cờ --typing-test, rẽ nhánh ngay trong main.swift)
 Resources/                Info.plist, AppIcon.icns, Candy.entitlements
 Tools/                    script build phụ, cài đặt, icon
 .github/workflows/        ci.yml (push/PR), release.yml (tag v*)
@@ -78,6 +79,8 @@ docs/RELEASING.md         quy trình phát hành, chữ ký, cách người dùn
 - Hoàn tác (gõ lặp: `ass` → `as`) chuyển từ sang `literal` — từ đó không biến đổi nữa cho tới hết từ, TRỪ KHI người dùng
   xoá lùi: `reviveLiteral` cho từ "sống lại" nếu phần còn lại gõ lại từ đầu vẫn ra đúng chữ đang hiện (`texx<s` → `té`,
   `nhuwg <<<<uwng` → `nhưng`). Không có bước này thì gõ sai một lần là kẹt không bỏ dấu lại được.
+- Từ `literal` vẫn giữ `letters` ở dạng chữ thường + cờ hoa → mọi chỗ đọc `letters` của từ literal (`render`, dựng lại
+  `raw` khi xoá lùi, `reviveLiteral`) phải tự trả lại chữ hoa theo cờ `upper`; quên thì `NOWW` ra `noW` (lỗi đã sửa ở 1.3.1).
 - `ưo` / `uơ` + ký tự theo sau tự thành `ươ` (`normalize`); `uow` giữ `uơ` khi phụ âm đầu là `h`/`th` và chưa có gì theo sau.
 - Xoá lùi: sửa trực tiếp `letters`, dựng lại `raw` bằng `canonicalKeys`; xoá chữ đang mang dấu thì mất dấu.
 - Bảng mã không phải Unicode dựng sẵn: đơn vị xoá lùi tính theo scalar; riêng Unicode tổ hợp trong app `com.apple.*`
@@ -123,9 +126,17 @@ Bài test khứ hồi duyệt mọi âm tiết hợp lệ × Telex/VNI — nếu
   (đối chiếu `keys.log`: 100% lần mất chữ trùng lúc `a` còn giữ). `--typing-test` trong NSTextView KHÔNG bắt được lỗi này.
 - Reset engine khi: click chuột, phím di chuyển, có ⌘/⌃, đổi app, đổi trang web **làm đổi chế độ Việt/Anh**
   (URL đổi mà chế độ giữ nguyên thì không reset — tránh hỏng từ đang gõ). `SiteTracker` hụt URL 3 lần liền mới coi là rời trang.
+- ⌘ → Ctrl khi đang điều khiển Windows từ xa: theo trang web (`Prefs.isRemoteDesktop(url:)` — tự nhận URL Teleport web
+  `…/web/cluster/…/desktops/…`, cộng tên miền tự thêm trong `cmdAsCtrlSites`; `SiteTracker.onURLChange` cập nhật
+  `state.siteCmdAsCtrl`) hoặc theo app (`cmdAsCtrlApps`, mặc định Teleport Connect). `commandToControl` sửa cờ + mã phím
+  của sự kiện tại chỗ, SAU khi Candy xử lý xong theo phím thật. ⌘Tab / ⌘Space / ⌘` giữ nguyên cho macOS.
+  Vì cần URL nên `SiteTracker` chạy cả khi tắt "nhớ theo trang web". Chủ repo đã gõ thử với Teleport web và xác nhận ổn (1.4.0);
+  nhánh theo app (Teleport Connect) thì chưa thử.
 - Nhớ chế độ: toggle khi đang ở trang web đã nhận diện → lưu `siteModes[site]`; còn lại lưu `appModes[bundleID]`.
   Đổi trang: lấy `siteModes[site]`, không có thì `appModes[trình duyệt]`, không có nữa thì giữ nguyên.
 - `Prefs` thêm trường mới: chỉ cần khai báo kèm giá trị mặc định — `SettingsStore.load` tự trộn với JSON cũ.
+- Không đặt tên action của mục menu là `openSettings`: macOS mới tự gắn icon bánh răng cho mục có action tên đó
+  (đang dùng `showCandySettings`).
 - Icon menu bar: chỉ chữ **V** / **E** / **!**, không nền, `StatusIcon.glyphHeight = 13` (chủ repo đã chốt — đừng đổi
   sang ô nền hay hình viên kẹo). Icon ứng dụng là viên kẹo trắng mang chữ V có dấu sắc trên nền hồng, kiểu icon macOS
   (vẽ bằng CoreGraphics trong `Tools/make_icons.swift`).
@@ -137,8 +148,9 @@ Bài test khứ hồi duyệt mọi âm tiết hợp lệ × Telex/VNI — nếu
   chứng chỉ tự cấp "Candy Local Signing" → ad-hoc. Chữ ký ad-hoc đổi mỗi lần build nên mất quyền Accessibility.
 - Người dùng cài bằng `Tools/install.sh` (tải qua `curl` nên không bị quarantine) hoặc tải DMG rồi
   `xattr -dr com.apple.quarantine /Applications/Candy.app`.
-- Ra bản mới: tăng `CFBundleShortVersionString` + `CFBundleVersion` trong `Resources/Info.plist`, rồi hoặc đẩy tag
-  `v<phiên bản>` (workflow Release tự build), hoặc `./Tools/make-dmg.sh` + `gh release create`. Chỉ chọn một cách cho mỗi bản.
+- Ra bản mới: tăng `CFBundleShortVersionString` + `CFBundleVersion` trong `Resources/Info.plist` (commit đặt tên
+  `Candy <phiên bản>`, thân liệt kê thay đổi), rồi hoặc đẩy tag `v<phiên bản>` (workflow Release tự build; tag không khớp
+  `CFBundleShortVersionString` thì workflow dừng), hoặc `./Tools/make-dmg.sh` + `gh release create`. Chỉ chọn một cách cho mỗi bản.
 - Không commit: `.p12`, token, `.signing-id`, `build/`, `dist/`.
 
 ## Quy ước
