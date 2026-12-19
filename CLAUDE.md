@@ -126,12 +126,13 @@ Bài test khứ hồi duyệt mọi âm tiết hợp lệ × Telex/VNI — nếu
   (đối chiếu `keys.log`: 100% lần mất chữ trùng lúc `a` còn giữ). `--typing-test` trong NSTextView KHÔNG bắt được lỗi này.
 - Reset engine khi: click chuột, phím di chuyển, có ⌘/⌃, đổi app, đổi trang web **làm đổi chế độ Việt/Anh**
   (URL đổi mà chế độ giữ nguyên thì không reset — tránh hỏng từ đang gõ). `SiteTracker` hụt URL 3 lần liền mới coi là rời trang.
-- ⌘ → Ctrl khi đang điều khiển Windows từ xa: theo trang web (`Prefs.isRemoteDesktop(url:)` — tự nhận URL Teleport web
-  `…/web/cluster/…/desktops/…`, cộng tên miền tự thêm trong `cmdAsCtrlSites`; `SiteTracker.onURLChange` cập nhật
-  `state.siteCmdAsCtrl`) hoặc theo app (`cmdAsCtrlApps`, mặc định Teleport Connect). `commandToControl` sửa cờ + mã phím
-  của sự kiện tại chỗ, SAU khi Candy xử lý xong theo phím thật. ⌘Tab / ⌘Space / ⌘` giữ nguyên cho macOS.
-  Vì cần URL nên `SiteTracker` chạy cả khi tắt "nhớ theo trang web". Chủ repo đã gõ thử với Teleport web và xác nhận ổn (1.4.0);
-  nhánh theo app (Teleport Connect) thì chưa thử.
+- ⌘ → Ctrl CHỈ khi app trước mặt là trình duyệt VÀ tab đang mở là một phiên remote desktop của Teleport bản web
+  (`InputController.remoteDesktopActive`: URL `…/web/cluster/<cụm>/desktops/<máy>…`, tắt được bằng
+  `Prefs.cmdAsCtrlTeleportWeb`). Chủ repo đã chốt phạm vi này, nhấn mạnh "phải đang mở remote desktop" — trang Teleport
+  khác (đăng nhập, `…/resources`) không đổi; đừng mở rộng sang app / trang khác (bản 1.4.0 có mục menu bật theo app,
+  bật nhầm cho Edge làm mất ⌘C ở mọi trang). `SiteTracker.onURLChange` cập nhật `state.cmdAsCtrl`; `commandToControl`
+  sửa cờ + mã phím của sự kiện tại chỗ, SAU khi Candy xử lý xong theo phím thật. ⌘Tab / ⌘Space / ⌘` giữ nguyên cho macOS.
+  Vì cần URL nên `SiteTracker` chạy cả khi tắt "nhớ theo trang web".
 - Nhớ chế độ: toggle khi đang ở trang web đã nhận diện → lưu `siteModes[site]`; còn lại lưu `appModes[bundleID]`.
   Đổi trang: lấy `siteModes[site]`, không có thì `appModes[trình duyệt]`, không có nữa thì giữ nguyên.
 - `Prefs` thêm trường mới: chỉ cần khai báo kèm giá trị mặc định — `SettingsStore.load` tự trộn với JSON cũ.

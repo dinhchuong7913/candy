@@ -134,23 +134,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(info)
         }
 
-        if let host = tracker.currentURL.flatMap({ SiteTracker.siteKey($0, includePath: false) }) {
-            let listed = p.cmdAsCtrlSites.contains(host)
-            if !listed && p.isRemoteDesktop(url: tracker.currentURL) {
-                let info = NSMenuItem(title: "Trang Teleport desktop — ⌘ đang gửi thành Ctrl", action: nil, keyEquivalent: "")
-                info.isEnabled = false
-                menu.addItem(info)
-            } else {
-                menu.addItem(item("Đổi ⌘ thành Ctrl trong trang \(host) (điều khiển Windows)", #selector(toggleCmdAsCtrlSite), on: listed))
-            }
+        if InputController.shared.remoteDesktopActive(p, url: tracker.currentURL) {
+            let info = NSMenuItem(title: "Teleport desktop — ⌘ đang gửi thành Ctrl", action: nil, keyEquivalent: "")
+            info.isEnabled = false
+            menu.addItem(info)
         }
 
         let front = InputController.shared.frontBundleID
         if !front.isEmpty && front != Bundle.main.bundleIdentifier {
             let name = NSWorkspace.shared.frontmostApplication?.localizedName ?? front
             menu.addItem(item("Luôn gõ tiếng Anh trong \(name)", #selector(toggleExcludeFrontApp), on: p.excludedApps.contains(front)))
-            menu.addItem(item("Đổi ⌘ thành Ctrl trong \(name) (điều khiển Windows)", #selector(toggleCmdAsCtrlFrontApp),
-                              on: p.cmdAsCtrlApps.contains(front)))
         }
         menu.addItem(.separator())
 
@@ -188,25 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleSmartSwitch() { store.prefs.smartSwitch.toggle() }
     @objc private func toggleSiteSwitch() { store.prefs.siteSwitch.toggle() }
     @objc private func toggleDebugLog() { store.prefs.debugLog.toggle() }
-
-    @objc private func toggleCmdAsCtrlSite() {
-        guard let host = InputController.shared.sites.currentURL.flatMap({ SiteTracker.siteKey($0, includePath: false) }) else { return }
-        if let idx = store.prefs.cmdAsCtrlSites.firstIndex(of: host) {
-            store.prefs.cmdAsCtrlSites.remove(at: idx)
-        } else {
-            store.prefs.cmdAsCtrlSites.append(host)
-        }
-    }
-
-    @objc private func toggleCmdAsCtrlFrontApp() {
-        let id = InputController.shared.frontBundleID
-        guard !id.isEmpty else { return }
-        if let idx = store.prefs.cmdAsCtrlApps.firstIndex(of: id) {
-            store.prefs.cmdAsCtrlApps.remove(at: idx)
-        } else {
-            store.prefs.cmdAsCtrlApps.append(id)
-        }
-    }
 
     @objc private func toggleExcludeFrontApp() {
         let id = InputController.shared.frontBundleID

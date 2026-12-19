@@ -9,8 +9,8 @@
     <key>CFBundleName</key><string>Candy</string>
     <key>CFBundleDisplayName</key><string>Candy</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.4.0</string>
-    <key>CFBundleVersion</key><string>6</string>
+    <key>CFBundleShortVersionString</key><string>1.4.1</string>
+    <key>CFBundleVersion</key><string>7</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>NSAppleEventsUsageDescription</key><string>Candy đọc địa chỉ trang web của tab đang mở để nhớ chế độ gõ Việt/Anh theo từng trang.</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

@@ -38,12 +38,8 @@ private struct KeyState {
     var sendKeyStepByStep = false
     /// Tính theo app đang ở trước.
     var frontExcluded = false
-    var cmdAsCtrlApps: Set<String> = []
-    /// App trước mặt là app điều khiển Windows từ xa → ⌘ gửi đi như Ctrl.
-    var frontCmdAsCtrl = false
-    /// Tab đang mở trong trình duyệt là trang điều khiển Windows từ xa (Teleport web…) → ⌘ gửi đi như Ctrl.
-    var siteCmdAsCtrl = false
-    var cmdAsCtrl: Bool { frontCmdAsCtrl || siteCmdAsCtrl }
+    /// Đang ở trình duyệt và tab đang mở là phiên remote desktop của Teleport → ⌘ gửi đi như Ctrl.
+    var cmdAsCtrl = false
     var frontAutocomplete = false
     var frontPID: pid_t = 0
     var frontIsExcel = false
@@ -181,10 +177,10 @@ final class InputController {
         sites.onChange = { [weak self] site in self?.siteChanged(site) }
         sites.onURLChange = { [weak self] url in
             guard let self = self else { return }
-            let remote = self.store.prefs.isRemoteDesktop(url: url)
+            let remote = self.remoteDesktopActive(self.store.prefs, url: url)
             self.lock.lock()
-            let changed = self.state.siteCmdAsCtrl != remote
-            self.state.siteCmdAsCtrl = remote
+            let changed = self.state.cmdAsCtrl != remote
+            self.state.cmdAsCtrl = remote
             let logging = self.state.debugLog
             self.lock.unlock()
             if changed && logging { KeyLog.write("CMD-AS-CTRL site=\(remote)") }
@@ -236,6 +232,7 @@ final class InputController {
         let config = p.engineConfig
         let table = p.macroTable
         let key = p.hotkey.key.lowercased()
+        let remote = remoteDesktopActive(p, url: sites.currentURL)
         lock.lock()
         engine.config = config
         if table != macroCache { macroCache = table; engine.macros = table }
@@ -251,9 +248,7 @@ final class InputController {
         state.fixBrowserAutocomplete = p.fixBrowserAutocomplete
         state.sendKeyStepByStep = p.sendKeyStepByStep
         state.frontExcluded = state.excludedApps.contains(frontBundleID)
-        state.cmdAsCtrlApps = Set(p.cmdAsCtrlApps)
-        state.frontCmdAsCtrl = state.cmdAsCtrlApps.contains(frontBundleID)
-        state.siteCmdAsCtrl = p.isRemoteDesktop(url: sites.currentURL)
+        state.cmdAsCtrl = remote
         let startLog = p.debugLog && !state.debugLog
         state.debugLog = p.debugLog
         lock.unlock()
@@ -262,7 +257,7 @@ final class InputController {
             KeyLog.write("START method=\(p.method.rawValue) table=\(p.codeTable.rawValue) app=\(frontBundleID) ime=\(foreignInputMethod ?? "-")")
         }
         // Dò URL cũng cần cho việc nhận trang điều khiển Windows từ xa, kể cả khi tắt "nhớ theo trang web".
-        sites.configure(enabled: (p.smartSwitch && p.siteSwitch) || p.cmdAsCtrlTeleportWeb || !p.cmdAsCtrlSites.isEmpty, includePath: p.siteIncludePath, useScript: p.siteUseAppleScript)
+        sites.configure(enabled: (p.smartSwitch && p.siteSwitch) || p.cmdAsCtrlTeleportWeb, includePath: p.siteIncludePath, useScript: p.siteUseAppleScript)
     }
 
     var isRunning: Bool { tap != nil }
@@ -341,7 +336,7 @@ final class InputController {
         // App Cocoa của Apple xoá cả cụm ký tự tổ hợp bằng một lần xoá lùi.
         engine.clusterBackspace = id.hasPrefix("com.apple.")
         state.frontExcluded = state.excludedApps.contains(id)
-        state.frontCmdAsCtrl = state.cmdAsCtrlApps.contains(id)
+        state.cmdAsCtrl = false        // bật lại khi SiteTracker đọc được URL của tab
         state.frontAutocomplete = InputController.autocompleteApps.contains(id)
         state.frontPID = app?.processIdentifier ?? 0
         state.frontIsExcel = id == "com.microsoft.Excel"
@@ -433,7 +428,12 @@ final class InputController {
         }
     }
 
-    // MARK: - ⌘ → Ctrl trong app điều khiển Windows từ xa
+    // MARK: - ⌘ → Ctrl trong phiên remote desktop của Teleport (trình duyệt)
+
+    /// Chỉ đổi ⌘ → Ctrl khi app trước mặt là trình duyệt VÀ tab đang mở là một phiên remote desktop của Teleport. Luồng chính.
+    func remoteDesktopActive(_ p: Prefs, url: String?) -> Bool {
+        p.cmdAsCtrlTeleportWeb && SiteTracker.isBrowser(frontBundleID) && Prefs.isTeleportDesktop(url: url)
+    }
 
     /// Phím vẫn để macOS xử lý dù đang đổi ⌘ → Ctrl: Tab (đổi app), Space (Spotlight), ` (đổi cửa sổ).
     private static let cmdKeptKeys: Set<Int64> = [48, 49, 50]
